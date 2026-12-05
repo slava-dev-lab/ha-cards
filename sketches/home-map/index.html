@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Home map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+--bg:#ecebe6;--dot:#d3d0c7;--card:#fbfaf7;--line:#dad6cc;--fg:#1c1c1a;--fg2:#6d6a63;--track:#e8e5dd;--accent:#e58a1f;--accent-fg:#1c1c1a;
+--floor:#f6f4ef;--floor-sel:#fffefb;--floor-off:#dcd8ce;--floor-dim:#e9e6df;--slab:#d7d2c7;--slab-side:#bdb6a8;--wt:#ffffff;--wx:#c6bfb1;--wy:#dbd5c8;--ws:#9b9484;--glass:rgba(120,165,215,.38);--glass-s:#7fa3c8;
+--glow-blend:multiply;--glow-k:.9;--shadow:0 1px 0 rgba(0,0,0,.04),0 8px 24px -12px rgba(40,35,25,.25)}
+@media (prefers-color-scheme:dark){:root{
+--bg:#121315;--dot:#24272b;--card:#1b1d20;--line:#2d3035;--fg:#ecebe7;--fg2:#8e9198;--track:#2a2d32;--accent:#f0a640;--accent-fg:#141414;
+--floor:#272a2f;--floor-sel:#33373d;--floor-off:#191b1e;--floor-dim:#1e2024;--slab:#1b1d20;--slab-side:#0b0c0d;--wt:#41454c;--wx:#17191c;--wy:#23262a;--ws:#555a62;--glass:rgba(120,165,220,.22);--glass-s:#5d7da0;
+--glow-blend:screen;--glow-k:1;--shadow:0 10px 30px -14px rgba(0,0,0,.8)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:'IBM Plex Sans',system-ui,sans-serif}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.app{position:relative;width:100%;height:100dvh;overflow:hidden;background:var(--bg);
+ background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:18px 18px;--safe:max(env(safe-area-inset-top),10px)}
+@media (min-width:520px){body{display:grid;place-items:center;background:#8a877f}
+ @media (prefers-color-scheme:dark){body{background:#050506}}
+ .app{width:390px;height:844px;border-radius:44px;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);--safe:50px}}
+
+/* tabs */
+.tabs{position:absolute;left:0;right:0;top:0;z-index:5;padding:calc(var(--safe) + 6px) 12px 10px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;
+ background:linear-gradient(var(--bg) 70%,transparent)}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:500;display:flex;align-items:center;gap:7px;transition:background .25s,color .25s,border-color .25s}
+.tab .d{width:6px;height:6px;border-radius:50%;background:var(--accent);display:none}
+.tab.lit .d{display:block}
+.tab[aria-selected=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+
+/* map */
+.map{position:absolute;inset:0;touch-action:manipulation}
+.map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.floor{fill:var(--floor);stroke:none;transition:fill .4s,opacity .4s}
+.floor.tap{cursor:pointer}
+.focus .floor:not(.in){fill:var(--floor-off)}
+.focus .floor.in{fill:var(--floor-sel)}
+.slab-top{fill:var(--floor-dim)}
+.slab-side{fill:var(--slab-side)}
+.slab-side.y{fill:var(--slab)}
+.box polygon{stroke:var(--ws);stroke-width:.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.box .fx{fill:var(--wx)}.box .fy{fill:var(--wy)}.box .ft{fill:var(--wt)}
+.box.glass polygon{fill:var(--glass);stroke:var(--glass-s)}
+.box{transition:opacity .45s}
+.box.far{opacity:.5}
+.box.cut{opacity:.14}
+.glows{mix-blend-mode:var(--glow-blend)}
+.glow{transition:opacity .45s}
+.lbl{position:absolute;left:0;top:0;font:500 10px/1 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--fg2);white-space:nowrap;pointer-events:none;translate:-50% -50%;transition:opacity .3s}
+.focus~.marks .lbl{opacity:0}
+.marks{position:absolute;inset:0;pointer-events:none}
+.pin{position:absolute;left:0;top:0;pointer-events:auto;transition:opacity .3s}
+.pin .b{position:absolute;left:-14px;top:-34px;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--fg2);box-shadow:var(--shadow);transition:background .3s,color .3s,box-shadow .3s}
+.pin::after{content:"";position:absolute;left:-1px;top:-7px;width:2px;height:7px;background:var(--ws)}
+.pin svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pin.s .b{width:22px;height:22px;left:-11px;top:-28px;border-radius:50%}
+.pin.s svg{width:13px;height:13px}
+.pin.light.on .b{background:var(--c);color:#1c1c1a;border-color:transparent;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent),0 0 22px var(--c)}
+.pin.motion.on .b{color:var(--accent-fg);background:var(--accent);border-color:transparent}
+.pin.motion.on .b::before{content:"";position:absolute;inset:-1px;border-radius:50%;border:2px solid var(--accent);animation:ring 1.4s ease-out infinite}
+@keyframes ring{to{transform:scale(2.2);opacity:0}}
+.pin.door.open .b{background:#d9534f;color:#fff;border-color:transparent}
+.pin.plug.on .b{color:var(--accent)}
+.pin.off-line .b{opacity:.55;border-style:dashed}
+.focus~.marks .pin.out{opacity:.45}
+
+/* cards */
+.dock{position:absolute;left:0;right:0;bottom:0;z-index:5;padding:28px 0 calc(max(env(safe-area-inset-bottom),14px) + 4px);background:linear-gradient(transparent,var(--bg) 30%)}
+@media (min-width:520px){.dock{padding-bottom:30px}}
+.row{display:flex;gap:10px;overflow-x:auto;padding:0 16px;scroll-snap-type:x mandatory;scroll-padding:0 16px;scrollbar-width:none;transition:opacity .16s,transform .16s}
+.row::-webkit-scrollbar{display:none}
+.row.out{opacity:0;transform:translateY(8px)}
+.card{flex:0 0 auto;width:188px;height:176px;border-radius:14px;background:var(--card);border:1px solid var(--line);padding:12px;display:flex;flex-direction:column;scroll-snap-align:start;box-shadow:var(--shadow);transition:border-color .3s,box-shadow .3s}
+.card.sm{width:150px}
+.card.flash{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.card.idle{opacity:.6}
+.hd{display:flex;align-items:center;justify-content:space-between}
+.ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--track);color:var(--fg2);transition:background .3s,color .3s}
+.ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.card.on .ic{background:var(--c,var(--accent));color:#1c1c1a}
+.nm{margin-top:10px;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.st{margin-top:2px;font:400 12px/1.3 'IBM Plex Mono',monospace;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.on .st{color:var(--fg)}
+.sp{flex:1}
+.sw{position:relative;width:42px;height:24px;border-radius:7px;background:var(--track);border:1px solid var(--line);transition:background .25s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:5px;background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .25s}
+.sw[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
+.sw[aria-checked=true]::after{transform:translateX(18px)}
+.sl{position:relative;height:30px;border-radius:8px;background:var(--track);overflow:hidden;touch-action:none;cursor:ew-resize}
+.sl i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--c,var(--accent)) 85%,var(--card));transition:width .12s}
+.card:not(.on) .sl i{background:color-mix(in srgb,var(--fg2) 25%,transparent)}
+.sl b{position:absolute;left:10px;top:50%;translate:0 -50%;font:500 11px 'IBM Plex Mono',monospace;color:var(--fg);pointer-events:none}
+.card.on .sl b{color:#1c1c1a}
+.ft{display:flex;align-items:center;gap:7px;margin-top:9px;height:26px}
+.dot{width:22px;height:22px;border-radius:50%;background:var(--sc);border:1px solid rgba(0,0,0,.12);position:relative}
+.dot[aria-pressed=true]::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--fg)}
+.hold{margin-left:auto;white-space:nowrap;height:26px;padding:0 8px;border-radius:7px;border:1px solid var(--line);display:flex;align-items:center;gap:4px;font:500 11px 'IBM Plex Mono',monospace;color:var(--fg2)}
+.hold svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hold[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.big{font:500 26px/1 'IBM Plex Mono',monospace;letter-spacing:-.02em}
+.big small{font-size:13px;color:var(--fg2);margin-left:3px}
+.btn{height:30px;border-radius:8px;border:1px solid var(--line);background:var(--track);font-size:13px;font-weight:500;padding:0 12px}
+.btn.pri{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.btn:disabled{opacity:.4;cursor:default}
+.ask{font-size:13px;font-weight:500;margin-bottom:8px}
+.bts{display:flex;gap:6px}.bts .btn{flex:1;padding:0}
+.dots{display:flex;gap:5px}
+.dots span{width:10px;height:10px;border-radius:50%;background:var(--track);border:1px solid var(--line)}
+.dots span.on{background:var(--c);border-color:transparent;box-shadow:0 0 8px var(--c)}
+.room .nm{font-size:16px}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+ <div class="map" id="map">
+  <svg id="svg"><defs id="defs"></defs><g id="world"></g></svg>
+  <div class="marks" id="marks"></div>
+ </div>
+ <nav class="tabs" id="tabs" role="tablist"></nav>
+ <div class="dock"><div class="row" id="row"></div></div>
+</div>
+<script>
+/* ---------- geometry (sheet 90, cm, origin top-left, x right, y down) ---------- */
+const WALLS=[[89,213,100,911],[89,900,1320,911],[1309,243,1320,911],[89,213,662,224],[651,93,662,224],[651,93,992,104],[981,93,992,254],[981,243,1320,254],
+[788,488,799,911],[300,488,904,499],[89,550,260,561],[893,488,904,580],[893,569,1320,580],[1203,569,1214,911],[651,402,904,413],[651,224,662,413],
+[249,550,260,583],[300,488,311,583],[260,572,311,583],[893,243,904,413],[893,243,992,254],[893,413,904,488],[796,93,807,413],[796,243,893,254]];
+const OPEN=[[89,561,100,900,'w'],[1309,580,1320,900,'w'],[1203,740,1214,800,'w'],[531,488,651,499,'d'],[662,402,732,413,'d'],[809,488,879,499,'d'],
+[830,402,890,413,'d'],[893,413,904,483,'d'],[1203,590,1214,650,'d'],[1249,569,1309,580,'d'],[545,213,630,224,'d'],[796,181,807,241,'d']];
+const SPACES={
+ living:[[311,499,477,84],[100,561,149,22],[100,583,688,317]],
+ kitchen:[[100,224,417,264],[100,488,200,62],[260,550,40,22]],
+ entrance:[[517,224,134,264]],
+ corridor:[[651,413,242,75]],
+ bedroom:[[799,499,94,81],[799,580,404,320]],
+ balcony:[[1214,580,95,320]],
+ office:[[904,254,405,315]],
+ restroom:[[662,104,134,298]],
+ smallwc:[[807,254,86,148]],
+ laundry:[[807,104,174,139]]};
+const OUTLINE=[[89,213],[651,213],[651,93],[992,93],[992,243],[1320,243],[1320,911],[89,911]];
+const H=110, SILL=30, SLAB=18;
+const TABS=[{id:'home',name:'Home'},{id:'living',name:'Living room',sp:['living']},{id:'kitchen',name:'Kitchen',sp:['kitchen','entrance']},
+ {id:'restroom',name:'Restroom',sp:['restroom']},{id:'laundry',name:'Laundry',sp:['laundry']}];
+const spaceTab={};TABS.forEach(t=>(t.sp||[]).forEach(s=>spaceTab[s]=t.id));
+
+const A=Math.PI/3,CA=Math.cos(A),SA=Math.sin(A),S=.5,ZK=.85;
+const P=(x,y,z=0)=>[x*CA-y*SA,(x*SA+y*CA)*S-z*ZK];
+const pts=a=>a.map(p=>P(...p).map(v=>v.toFixed(1)).join(',')).join(' ');
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a={},p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+
+/* ---------- state (simulated) ---------- */
+const BLUE=[127,172,255];
+function k2rgb(k){const t=k/100;let r,g,b;
+if(t<=66){r=255;g=99.47*Math.log(t)-161.12;b=t<=19?0:138.52*Math.log(t-10)-305.04}
+else{r=329.7*Math.pow(t-60,-.1332);g=288.12*Math.pow(t-60,-.0755);b=255}
+return [r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))))}
+const rgb=c=>`rgb(${c.join(',')})`;
+const now=()=>Date.now();
+const T0=now();
+const L={
+ right:{name:'Right bulb',tab:'living',x:411,y:549,on:false,bri:70,sel:0,pre:[3300,4900,BLUE]},
+ left:{name:'Left bulb',tab:'living',x:197,y:730.5,on:true,bri:45,sel:0,pre:[3300,4900,BLUE]},
+ kitchen:{name:'Kitchen light',tab:'kitchen',x:399,y:356,on:true,bri:100,sel:-1,k:4554,pre:[3980,5257,BLUE],hold:false,sensor:'km',delay:180,clip:['kitchen','entrance']},
+ restroom:{name:'Restroom light',tab:'restroom',x:752,y:104,gy:190,on:false,bri:80,sel:1,pre:[3300,4900,BLUE],hold:false,sensor:'rm',delay:300}
+};
+const M={km:{light:'kitchen',x:510,y:482,until:T0-40e3},rm:{light:'restroom',x:796,y:238,until:0}};
+L.kitchen.offAt=M.km.until+180e3;
+const DOOR={open:false,since:T0-(2*3600+14*60)*1e3,x:587,y:218};
+const WASH={on:true,running:true,since:T0-38*60e3,w:412,x:835,y:116};
+const FP2={x:785,y:502};
+const colorOf=l=>l.sel>=0?(Array.isArray(l.pre[l.sel])?l.pre[l.sel]:k2rgb(l.pre[l.sel])):k2rgb(l.k);
+const motionOn=l=>l.sensor&&M[l.sensor].until>now();
+
+function setLight(id,patch){const l=L[id];Object.assign(l,patch);
+ if(patch.on===false&&l.hold)l.hold=false;           /* turning the light off releases "stay on" */
+ refresh()}
+function setHold(id,v){const l=L[id];l.hold=v;
+ if(v)l.on=true;                                      /* stay on = light on and kept on */
+ else l.on=false;                                     /* automation: hold on→off turns the light off at once */
+ refresh()}
+function motion(sid){const m=M[sid],l=L[m.light];m.until=now()+10e3;l.offAt=m.until+l.delay*1e3;
+ if(!l.on){l.on=true;l.bri=100;if(m.light==='kitchen'){l.sel=-1;l.k=4554}}
+ refresh()}
+
+/* ---------- formatting ---------- */
+const ago=ms=>{const s=Math.max(0,Math.floor(ms/1e3));if(s<60)return s+' s';const m=Math.floor(s/60);if(m<60)return m+' min';const h=Math.floor(m/60);return h+' h '+(m%60)+' min'};
+const mmss=ms=>{const s=Math.max(0,Math.ceil(ms/1e3));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function lightStatus(l){
+ if(!l.on)return 'Off';
+ if(l.hold)return 'Stays on · '+l.bri+'%';
+ if(motionOn(l))return 'Motion · '+l.bri+'%';
+ if(l.offAt&&l.offAt>now())return l.bri+'% · off in '+mmss(l.offAt-now());
+ return 'On · '+l.bri+'%'}
+
+/* ---------- icons ---------- */
+const I={
+ bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/>',
+ motion:'<circle cx="13.5" cy="4.5" r="1.8"/><path d="M9 21l2.2-6.2L14 17v4M7 11.5l2.5-3.5 4 .8 2 3 3 1M11.2 14.8l1.3-6"/>',
+ door:'<path d="M6 21V4.5c0-.8.7-1.5 1.5-1.5h9c.8 0 1.5.7 1.5 1.5V21M4 21h16"/><circle cx="14.5" cy="12" r=".9" fill="currentColor"/>',
+ washer:'<rect x="4.5" y="3" width="15" height="18" rx="2"/><circle cx="12" cy="13" r="4.3"/><path d="M7.5 6.3h2"/>',
+ radar:'<path d="M5 11a7 7 0 0 1 14 0M8.3 11a3.7 3.7 0 0 1 7.4 0"/><circle cx="12" cy="11" r="1.2"/><path d="M12 13v8M9 21h6"/>',
+ pin:'<path d="M9 3.5h6l-1 6.5 3 3H7l3-3-1-6.5zM12 13v8"/>',
+ plug:'<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v5"/>'};
+const svgI=n=>`<svg viewBox="0 0 24 24">${I[n]}</svg>`;
+
+/* ---------- build the drawing ---------- */
+const svg=document.getElementById('svg'),world=document.getElementById('world'),defs=document.getElementById('defs');
+const gSlab=el('g',{},world),gFloor=el('g',{},world),gGlow=el('g',{class:'glows'},world),gWall=el('g',{},world);
+
+/* slab */
+OUTLINE.forEach((p,i)=>{const q=OUTLINE[(i+1)%OUTLINE.length];
+ el('polygon',{class:'slab-side'+(p[0]===q[0]?'':' y'),points:pts([[p[0],p[1],0],[q[0],q[1],0],[q[0],q[1],-SLAB],[p[0],p[1],-SLAB]])},gSlab)});
+el('polygon',{class:'slab-top',points:pts(OUTLINE.map(p=>[p[0],p[1],0]))},gSlab);
+
+/* floors + clip paths */
+const floorEls={};
+for(const sp in SPACES){
+ const cp=el('clipPath',{id:'clip-'+sp},defs);
+ floorEls[sp]=SPACES[sp].map(([x,y,w,h])=>{
+  const corners=[[x,y,0],[x+w,y,0],[x+w,y+h,0],[x,y+h,0]];
+  el('polygon',{points:pts([[x-1,y-1,0],[x+w+1,y-1,0],[x+w+1,y+h+1,0],[x-1,y+h+1,0]])},cp);
+  const f=el('polygon',{class:'floor',points:pts(corners)},gFloor);
+  if(spaceTab[sp]){f.classList.add('tap');f.addEventListener('click',()=>selectTab(spaceTab[sp]))}
+  f.dataset.space=sp;return f})}
+
+/* walls: trim corners, cut doors, windows as sill + glass */
+const boxes=[];
+WALLS.forEach(w=>{
+ const vert=(w[2]-w[0])<(w[3]-w[1]);
+ const a0=vert?w[1]:w[0],a1=vert?w[3]:w[2];
+ const cuts=[];
+ if(vert)WALLS.forEach(o=>{if(o!==w&&(o[2]-o[0])>(o[3]-o[1])&&o[0]<w[2]-.5&&o[2]>w[0]+.5&&o[1]<w[3]-.5&&o[3]>w[1]+.5)cuts.push([o[1],o[3],'t'])});
+ OPEN.forEach(o=>{if(o[0]<w[2]-.5&&o[2]>w[0]+.5&&o[1]<w[3]-.5&&o[3]>w[1]+.5)cuts.push([vert?o[1]:o[0],vert?o[3]:o[2],o[4]])});
+ const br=[...new Set([a0,a1,...cuts.flatMap(c=>[c[0],c[1]])])].filter(v=>v>=a0&&v<=a1).sort((p,q)=>p-q);
+ let segs=[];
+ for(let i=0;i<br.length-1;i++){const m=(br[i]+br[i+1])/2;let t='wall';
+  for(const c of cuts)if(m>c[0]&&m<c[1]){if(c[2]==='w'&&t==='wall')t='win';if(c[2]!=='w')t='gap'}
+  if(t==='gap')continue;
+  const last=segs[segs.length-1];
+  if(last&&last.t===t&&last.b===br[i])last.b=br[i+1];else segs.push({a:br[i],b:br[i+1],t})}
+ segs.forEach(s=>{const r=vert?[w[0],s.a,w[2],s.b]:[s.a,w[1],s.b,w[3]];
+  if(s.t==='wall')boxes.push({r,z0:0,z1:H,cls:''});
+  else{boxes.push({r,z0:0,z1:SILL,cls:''});boxes.push({r,z0:SILL,z1:H,cls:'glass'})}})});
+
+/* painter's order: A is behind B when it lies wholly on the far side in x or y */
+const behind=(A,B)=>{const a=A.r,b=B.r;
+ return (a[2]<=b[0]+.01&&!(b[3]<=a[1]+.01))||(a[3]<=b[1]+.01&&!(b[2]<=a[0]+.01))};
+const order=[],state=new Map();
+function visit(n){if(state.get(n))return;state.set(n,1);boxes.forEach(m=>{if(m!==n&&behind(m,n))visit(m)});order.push(n)}
+boxes.forEach(visit);
+order.forEach(b=>{const [x0,y0,x1,y1]=b.r,z0=b.z0,z1=b.z1;
+ const g=el('g',{class:'box '+b.cls},gWall);b.g=g;
+ el('polygon',{class:'fx',points:pts([[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]])},g);
+ el('polygon',{class:'fy',points:pts([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]])},g);
+ el('polygon',{class:'ft',points:pts([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]])},g)});
+
+/* glows */
+const glowEls={};
+for(const id in L){const l=L[id];
+ const gr=el('radialGradient',{id:'gr-'+id},defs);
+ [[0,1],[.35,.55],[.7,.18],[1,0]].forEach(([o,a])=>el('stop',{offset:o,'stop-opacity':a},gr));
+ const clipG=el('g',{},gGlow);
+ const clips=l.clip||[l.tab];
+ const parts=clips.map(sp=>{const g=el('g',{'clip-path':`url(#clip-${sp})`},clipG);return el('ellipse',{class:'glow',fill:`url(#gr-${id})`},g)});
+ glowEls[id]={gr,parts}}
+
+/* markers */
+const marks=document.getElementById('marks'),pins=[];
+function pin(cls,icon,x,y,tab,onTap){const d=document.createElement('button');d.className='pin '+cls;d.innerHTML=`<span class="b">${svgI(icon)}</span>`;
+ marks.appendChild(d);const p={el:d,x,y,tab};pins.push(p);if(onTap)d.addEventListener('click',e=>{e.stopPropagation();onTap()});return p}
+for(const id in L){const l=L[id];l.pin=pin('light','bulb',l.x,l.y,l.tab,()=>focusCard(id))}
+for(const sid in M){const m=M[sid];m.pin=pin('s motion','motion',m.x,m.y,L[m.light].tab,()=>motion(sid))}
+DOOR.pin=pin('s door','door',DOOR.x,DOOR.y,'kitchen',()=>{DOOR.open=!DOOR.open;DOOR.since=now();refresh()});
+WASH.pin=pin('s plug','plug',WASH.x,WASH.y,'laundry',()=>focusCard('wash'));
+FP2.pin=pin('s off-line','radar',FP2.x,FP2.y,'living',()=>focusCard('fp2'));
+/* room labels (overview only) */
+const labels=TABS.filter(t=>t.sp).map(t=>{const r=SPACES[t.sp[0]];const big=r.reduce((a,b)=>a[2]*a[3]>b[2]*b[3]?a:b);
+ const d=document.createElement('div');d.className='lbl';d.textContent=t.name;marks.appendChild(d);
+ const at={living:[470,800],kitchen:[190,262],restroom:[722,290],laundry:[930,170]}[t.id];
+ return {el:d,x:at[0],y:at[1]}});
+
+/* ---------- camera ---------- */
+const app=document.getElementById('app'),tabsEl=document.getElementById('tabs'),row=document.getElementById('row');
+let cam={x:0,y:0,k:.2},vw=390,band=[0,0];
+function measure(){const a=app.getBoundingClientRect();vw=a.width;
+ band=[tabsEl.getBoundingClientRect().bottom-a.top,row.getBoundingClientRect().top-a.top]}
+function apply(){const cy=(band[0]+band[1])/2,tx=vw/2-cam.x*cam.k,ty=cy-cam.y*cam.k;
+ world.setAttribute('transform',`translate(${tx.toFixed(2)},${ty.toFixed(2)}) scale(${cam.k.toFixed(4)})`);
+ const place=(o,z=0)=>{const [sx,sy]=P(o.x,o.y,z);o.el.style.transform=`translate(${(tx+sx*cam.k).toFixed(1)}px,${(ty+sy*cam.k).toFixed(1)}px)`};
+ pins.forEach(p=>place(p));labels.forEach(l=>place(l))}
+function target(tabId){measure();
+ const t=TABS.find(t=>t.id===tabId);let rects;
+ if(!t.sp)rects=[[89,93,1231,818]];
+ else rects=t.sp.flatMap(s=>SPACES[s]).map(([x,y,w,h])=>[x-11,y-11,w+22,h+22]);
+ let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+ rects.forEach(([x,y,w,h])=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].forEach(([px,py])=>[0,H].forEach(z=>{const [sx,sy]=P(px,py,z);x0=Math.min(x0,sx);x1=Math.max(x1,sx);y0=Math.min(y0,sy);y1=Math.max(y1,sy)})));
+ const pad=t.sp?30:14,bh=band[1]-band[0];
+ const k=Math.min((vw-pad*2)/(x1-x0),(bh-pad*2-30)/(y1-y0),.62);
+ return {x:(x0+x1)/2,y:(y0+y1)/2-12/k,k}}
+let anim=null;
+function flyTo(tg,dur=700){const from={...cam},t0=performance.now();cancelAnimationFrame(anim);
+ const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+ const step=t=>{const p=Math.min(1,(t-t0)/dur),e=ease(p);
+  cam.x=from.x+(tg.x-from.x)*e;cam.y=from.y+(tg.y-from.y)*e;cam.k=from.k*Math.pow(tg.k/from.k,e);apply();
+  if(p<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)}
+
+/* ---------- tabs ---------- */
+let cur='home';
+TABS.forEach(t=>{const b=document.createElement('button');b.className='tab';b.role='tab';b.dataset.id=t.id;b.innerHTML=`<span class="d"></span>${t.name}`;
+ b.addEventListener('click',()=>selectTab(t.id));tabsEl.appendChild(b);t.el=b});
+function selectTab(id,instant){
+ if(id===cur&&!instant)return;cur=id;
+ TABS.forEach(t=>t.el.setAttribute('aria-selected',t.id===id));
+ TABS.find(t=>t.id===id).el.scrollIntoView({inline:'nearest',block:'nearest',behavior:instant?'auto':'smooth'});
+ const t=TABS.find(t=>t.id===id);
+ svg.classList.toggle('focus',id!=='home');
+ for(const sp in floorEls)floorEls[sp].forEach(f=>f.classList.toggle('in',!!t.sp&&t.sp.includes(sp)));
+ pins.forEach(p=>p.el.classList.toggle('out',p.tab!==id));
+ const rs=t.sp?t.sp.flatMap(s=>SPACES[s]):[];
+ boxes.forEach(b=>{const [x0,y0,x1,y1]=b.r;
+  b.g.classList.toggle('cut',rs.some(([rx,ry,rw,rh])=>(y0>=ry+rh-12&&x0<rx+rw&&x1>rx)||(x0>=rx+rw-12&&y0<ry+rh&&y1>ry)));
+  b.g.classList.toggle('far',!!rs.length&&!rs.some(([rx,ry,rw,rh])=>x0<rx+rw+12&&x1>rx-12&&y0<ry+rh+12&&y1>ry-12))});
+ swapCards(id,instant);
+ const tg=target(id);if(instant){Object.assign(cam,tg);apply()}else flyTo(tg)}
+
+/* ---------- cards ---------- */
+let live=[];
+function card(cls,html){const c=document.createElement('div');c.className='card '+cls;c.innerHTML=html;return c}
+function lightCard(id){const l=L[id];
+ const c=card('',`<div class="hd"><div class="ic">${svgI('bulb')}</div><button class="sw" role="switch" aria-label="${l.name}"></button></div>
+ <div class="nm">${l.name}</div><div class="st"></div><div class="sp"></div>
+ <div class="sl" role="slider" aria-label="Brightness" aria-valuemin="1" aria-valuemax="100"><i></i><b></b></div>
+ <div class="ft">${l.pre.map((p,i)=>`<button class="dot" data-i="${i}" style="--sc:${rgb(Array.isArray(p)?p:k2rgb(p))}" aria-label="Color ${i+1}"></button>`).join('')}
+ ${l.sensor?`<button class="hold" aria-pressed="false">${svgI('pin')}Stay on</button>`:''}</div>`);
+ c.dataset.key=id;
+ const sw=c.querySelector('.sw'),st=c.querySelector('.st'),sl=c.querySelector('.sl'),fill=sl.querySelector('i'),pct=sl.querySelector('b'),dots=[...c.querySelectorAll('.dot')],hold=c.querySelector('.hold');
+ sw.onclick=()=>setLight(id,{on:!l.on});
+ dots.forEach(d=>d.onclick=()=>setLight(id,{on:true,sel:+d.dataset.i}));
+ if(hold)hold.onclick=()=>setHold(id,!l.hold);
+ let drag=false;
+ const at=e=>{const r=sl.getBoundingClientRect();return Math.max(1,Math.min(100,Math.round((e.clientX-r.left)/r.width*100)))};
+ sl.addEventListener('pointerdown',e=>{drag=true;sl.setPointerCapture(e.pointerId);setLight(id,{on:true,bri:at(e)})});
+ sl.addEventListener('pointermove',e=>{if(drag){l.bri=at(e);l.on=true;refresh()}});
+ sl.addEventListener('pointerup',()=>drag=false);sl.addEventListener('pointercancel',()=>drag=false);
+ c.upd=()=>{const col=rgb(colorOf(l));c.style.setProperty('--c',col);c.classList.toggle('on',l.on);sw.setAttribute('aria-checked',l.on);
+  st.textContent=lightStatus(l);fill.style.width=l.bri+'%';pct.textContent=l.bri+'%';sl.setAttribute('aria-valuenow',l.bri);
+  dots.forEach(d=>d.setAttribute('aria-pressed',l.on&&+d.dataset.i===l.sel));if(hold)hold.setAttribute('aria-pressed',l.hold)};
+ return c}
+function doorCard(){const c=card('sm',`<div class="hd"><div class="ic">${svgI('door')}</div></div><div class="nm">Front door</div><div class="st"></div><div class="sp"></div><div class="big"></div>`);
+ const st=c.querySelector('.st'),big=c.querySelector('.big');
+ c.upd=()=>{c.classList.toggle('on',DOOR.open);c.style.setProperty('--c','#e0605b');big.textContent=DOOR.open?'Open':'Closed';st.textContent=ago(now()-DOOR.since)};return c}
+function fp2Card(){const c=card('sm idle',`<div class="hd"><div class="ic">${svgI('radar')}</div></div><div class="nm">Presence</div><div class="st">Unavailable</div><div class="sp"></div><div class="big">–</div>`);
+ c.dataset.key='fp2';c.upd=()=>{};return c}
+function washCard(){const c=card('',`<div class="hd"><div class="ic">${svgI('washer')}</div><button class="sw" role="switch" aria-label="Washer and dryer power"></button></div>
+ <div class="nm">Washer &amp; dryer</div><div class="st"></div><div class="sp"></div><div class="body"></div>`);
+ c.dataset.key='wash';
+ const sw=c.querySelector('.sw'),st=c.querySelector('.st'),body=c.querySelector('.body');let asking=false;
+ sw.onclick=()=>{if(WASH.on&&WASH.running){asking=!asking;c.upd();return}
+  WASH.on=!WASH.on;if(!WASH.on){WASH.running=false;WASH.w=0}else WASH.w=1;refresh()};
+ body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.a==='off'){WASH.on=false;WASH.running=false;WASH.w=0}asking=false;refresh()});
+ let shown='';
+ c.upd=()=>{c.classList.toggle('on',WASH.on);sw.setAttribute('aria-checked',WASH.on);
+  st.textContent=!WASH.on?'Power off':WASH.running?'Running · '+ago(now()-WASH.since):'Idle';
+  const want=asking?'ask':'w';
+  if(want!==shown){shown=want;body.innerHTML=asking?`<div class="ask">Cut power mid-cycle?</div><div class="bts"><button class="btn" data-a="no">Cancel</button><button class="btn pri" data-a="off">Turn off</button></div>`:`<div class="big"></div>`}
+  if(!asking)body.querySelector('.big').innerHTML=`${WASH.w}<small>W</small>`};
+ return c}
+const tabLights=t=>Object.keys(L).filter(k=>L[k].tab===t);
+function allCard(){const c=card('sm',`<div class="hd"><div class="ic">${svgI('bulb')}</div></div><div class="nm">Lights</div><div class="st"></div><div class="sp"></div><button class="btn pri">All off</button>`);
+ const st=c.querySelector('.st'),b=c.querySelector('.btn');
+ b.onclick=()=>{for(const k in L){L[k].on=false;L[k].hold=false}refresh()};
+ c.upd=()=>{const n=Object.values(L).filter(l=>l.on).length;st.textContent=n?`${n} of ${Object.keys(L).length} on`:'All off';b.disabled=!n;c.classList.toggle('on',n>0)};return c}
+function roomCard(t){const ks=tabLights(t.id);
+ const c=card('sm room',`<div class="dots">${ks.map(k=>`<span data-k="${k}"></span>`).join('')}${t.id==='laundry'?'<span data-w></span>':''}</div><div class="sp"></div><div class="nm">${t.name}</div><div class="st"></div>`);
+ c.style.cursor='pointer';c.onclick=()=>selectTab(t.id);
+ const st=c.querySelector('.st'),ds=[...c.querySelectorAll('.dots span')];
+ c.upd=()=>{ds.forEach(d=>{if(d.dataset.k){const l=L[d.dataset.k];d.classList.toggle('on',l.on);d.style.setProperty('--c',rgb(colorOf(l)))}else{d.classList.toggle('on',WASH.running);d.style.setProperty('--c','var(--accent)')}});
+  if(t.id==='laundry')st.textContent=WASH.running?`Running · ${WASH.w} W`:WASH.on?'Idle':'Power off';
+  else if(ks.length>1){const n=ks.filter(k=>L[k].on).length;st.textContent=n?`${n} of ${ks.length} on`:'Off'}
+  else{const l=L[ks[0]];st.textContent=!l.on?'Off':l.hold?'Stays on':l.offAt>now()?'Off in '+mmss(l.offAt-now()):'On';
+   if(t.id==='kitchen')st.textContent+=DOOR.open?' · door open':''}};return c}
+function cardsFor(id){
+ if(id==='home')return [allCard(),...TABS.filter(t=>t.sp).map(roomCard)];
+ if(id==='living')return [lightCard('right'),lightCard('left'),fp2Card()];
+ if(id==='kitchen')return [lightCard('kitchen'),doorCard()];
+ if(id==='restroom')return [lightCard('restroom')];
+ if(id==='laundry')return [washCard()]}
+let swapT;
+function swapCards(id,instant){clearTimeout(swapT);
+ const go=()=>{row.replaceChildren(...(live=cardsFor(id)));row.scrollLeft=0;live.forEach(c=>c.upd());row.classList.remove('out')};
+ if(instant)return go();row.classList.add('out');swapT=setTimeout(go,170)}
+function focusCard(key){const owner=key==='wash'?'laundry':key==='fp2'?'living':L[key].tab;
+ const doIt=()=>{const c=row.querySelector(`[data-key="${key}"]`);if(!c)return;c.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
+  c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),900)};
+ if(cur!==owner){selectTab(owner);setTimeout(doIt,260)}else doIt()}
+
+/* ---------- refresh ---------- */
+function refresh(){
+ for(const id in L){const l=L[id],col=rgb(colorOf(l)),g=glowEls[id];
+  g.gr.querySelectorAll('stop').forEach(s=>s.setAttribute('stop-color',col));
+  const r=130+l.bri*2.4,[cx,cy]=P(l.x,l.gy||l.y,0);
+  g.parts.forEach(e=>{e.setAttribute('cx',cx);e.setAttribute('cy',cy);e.setAttribute('rx',r);e.setAttribute('ry',r*S);
+   e.style.opacity=l.on?(.35+.65*l.bri/100):0});
+  l.pin.el.classList.toggle('on',l.on);l.pin.el.style.setProperty('--c',col)}
+ for(const sid in M)M[sid].pin.el.classList.toggle('on',M[sid].until>now());
+ DOOR.pin.el.classList.toggle('open',DOOR.open);
+ WASH.pin.el.classList.toggle('on',WASH.running);
+ TABS.forEach(t=>{const lit=t.id==='home'?Object.values(L).some(l=>l.on):t.id==='laundry'?WASH.running:tabLights(t.id).some(k=>L[k].on);t.el.classList.toggle('lit',lit)});
+ live.forEach(c=>c.upd())}
+
+setInterval(()=>{const t=now();
+ for(const id in L){const l=L[id];if(l.offAt&&t>=l.offAt){if(l.on&&!l.hold)l.on=false;l.offAt=null}}
+ if(WASH.running)WASH.w=Math.round(380+Math.random()*70);
+ refresh()},1000);
+
+measure();selectTab('home',true);refresh();
+addEventListener('resize',()=>{measure();Object.assign(cam,target(cur));apply()});
+document.fonts&&document.fonts.ready.then(()=>{measure();Object.assign(cam,target(cur));apply()});
+</script>
+</body>
+</html>
